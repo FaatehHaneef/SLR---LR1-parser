@@ -1,0 +1,24 @@
+# Compiled objects
+*.o
+*.exe
+*.dll
+*.so
+
+# Build artifacts
+parser
+/output/*
+!output/.gitkeep
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Temp files
+*.tmp
+*~

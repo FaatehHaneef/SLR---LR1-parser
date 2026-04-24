@@ -1,0 +1,11 @@
+# Valid test inputs for grammar1
+id
+id + id
+id * id
+id + id * id
+( id )
+( id + id )
+id * id + id
+id + id + id
+id * id * id
+( id + id ) * id

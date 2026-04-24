@@ -1,0 +1,9 @@
+# Invalid test inputs
+id +
++ id
+id * + id
+( id
+id )
+( id + )
++
+*
