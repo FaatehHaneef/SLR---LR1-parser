@@ -70,7 +70,7 @@ LR1ParseResult* lr1_parse(LR1Parser* parser, const char* input) {
     
     // Initialize stack with state 0
     Stack* stack = stack_create(100);
-    stack_push(stack, "0", 0);
+    stack_push(stack, "0", 0, NULL);
     
     int current_token = 0;
     int step = 0;
@@ -104,7 +104,8 @@ LR1ParseResult* lr1_parse(LR1Parser* parser, const char* input) {
         
         if (action.action_type == ACTION_SHIFT) {
             // Shift action
-            stack_push(stack, current_symbol, action.target_state);
+            TreeNode* leaf = tree_node_create(current_symbol, true);
+            stack_push(stack, current_symbol, action.target_state, leaf);
             
             char trace_msg[300];
             snprintf(trace_msg, sizeof(trace_msg), "Step %d: SHIFT state %d (symbol='%s')\n",
@@ -144,14 +145,25 @@ LR1ParseResult* lr1_parse(LR1Parser* parser, const char* input) {
             strcpy(result->trace[result->steps], trace_msg);
             result->steps++;
             
-            // Pop symbols
+            // Pop symbols and collect nodes in correct order
+            TreeNode** children = (TreeNode**)malloc(sizeof(TreeNode*) * pop_count);
+            for (int i = 0; i < pop_count; i++) {
+                StackElement* el = stack_peek_at(stack, pop_count - 1 - i);
+                children[i] = (TreeNode*)el->node;
+            }
+            
+            // Pop from stack
             stack_pop(stack, pop_count);
+            
+            // Create a new branch node
+            TreeNode* nt_node = tree_build_from_reduction(parser->grammar, action.production_index, children, pop_count);
+            free(children);
             
             // Get new state
             int prev_state = stack_top_state(stack);
-            int next_state = parser->parsing_table->goto_table[prev_state][0];
+            int next_state = -1;
             
-            // Find correct GOTO state (need to find NT index)
+            // Find correct GOTO state
             if (nt_name) {
                 for (int i = 0; i < parser->grammar->num_nonterminals; i++) {
                     if (strcmp(parser->grammar->nonterminals[i].name, nt_name) == 0) {
@@ -162,17 +174,32 @@ LR1ParseResult* lr1_parse(LR1Parser* parser, const char* input) {
             }
             
             if (next_state >= 0) {
-                stack_push(stack, nt_name ? nt_name : "?", next_state);
+                stack_push(stack, nt_name ? nt_name : "?", next_state, nt_node);
             }
         }
         else if (action.action_type == ACTION_ACCEPT) {
-            char trace_msg[100];
-            snprintf(trace_msg, sizeof(trace_msg), "Step %d: ACCEPT\n", step);
-            result->trace[result->steps] = (char*)malloc(strlen(trace_msg) + 1);
-            strcpy(result->trace[result->steps], trace_msg);
-            result->steps++;
-            
-            result->accepted = true;
+            // Check for end of input
+            if (current_token >= token_count - 1) {
+                char trace_msg[100];
+                snprintf(trace_msg, sizeof(trace_msg), "Step %d: ACCEPT\n", step);
+                result->trace[result->steps] = (char*)malloc(strlen(trace_msg) + 1);
+                strcpy(result->trace[result->steps], trace_msg);
+                result->steps++;
+                
+                // Assign tree root
+                StackElement top = stack_top(stack);
+                result->parse_tree = parse_tree_create();
+                result->parse_tree->root = (TreeNode*)top.node;
+                
+                result->accepted = true;
+            } else {
+                char trace_msg[150];
+                snprintf(trace_msg, sizeof(trace_msg), "Step %d: ERROR - Trailing characters after acceptance\n", step);
+                result->trace[result->steps] = (char*)malloc(strlen(trace_msg) + 1);
+                strcpy(result->trace[result->steps], trace_msg);
+                result->steps++;
+                result->accepted = false;
+            }
             break;
         }
         else {

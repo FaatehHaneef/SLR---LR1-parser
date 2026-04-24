@@ -340,21 +340,39 @@ void parsing_table_print_action(Action* action, const char* symbol) {
 void slr_print_parsing_table(ParsingTable* table) {
     if (!table) return;
     
-    printf("\n===== SLR(1) PARSING TABLE =====\n");
+    bool use_lr1 = (table->reduce_reduce_conflicts > 0 || table->is_valid_lr1);
+    printf("\n===== %s PARSING TABLE =====\n", use_lr1 ? "LR(1)" : "SLR(1)");
     printf("States: %d\n", table->num_states);
     printf("Shift/Reduce Conflicts: %d\n", table->shift_reduce_conflicts);
     printf("Reduce/Reduce Conflicts: %d\n", table->reduce_reduce_conflicts);
-    printf("Valid SLR(1): %s\n\n", table->is_valid_slr ? "YES" : "NO");
+    if (use_lr1) {
+        printf("Valid LR(1): %s\n\n", table->is_valid_lr1 ? "YES" : "NO");
+    } else {
+        printf("Valid SLR(1): %s\n\n", table->is_valid_slr ? "YES" : "NO");
+    }
     
     // Print header
     printf("State |");
+    // Action columns
+    int num_terminals = 0;
     for (int i = 0; i < table->num_symbols_mapped; i++) {
-        printf(" %-5s |", table->symbols[i]);
+        if (is_terminal(table->grammar, table->symbols[i])) {
+            printf(" %-5s |", table->symbols[i]);
+            num_terminals++;
+        }
+    }
+    // Goto columns
+    int num_nonterminals = 0;
+    for (int i = 0; i < table->num_symbols_mapped; i++) {
+        if (!is_terminal(table->grammar, table->symbols[i])) {
+            printf(" %-5s |", table->symbols[i]);
+            num_nonterminals++;
+        }
     }
     printf("\n");
     
     printf("------|");
-    for (int i = 0; i < table->num_symbols_mapped; i++) {
+    for (int i = 0; i < num_terminals + num_nonterminals; i++) {
         printf("-------|");
     }
     printf("\n");
@@ -362,10 +380,35 @@ void slr_print_parsing_table(ParsingTable* table) {
     // Print rows
     for (int state = 0; state < table->num_states; state++) {
         printf("  %2d  |", state);
-        for (int sym = 0; sym < table->num_symbols_mapped; sym++) {
-            printf(" ");
-            parsing_table_print_action(&table->action_table[state][sym], table->symbols[sym]);
-            printf("     |");
+        
+        // Terminals (Action)
+        for (int i = 0; i < table->num_symbols_mapped; i++) {
+            if (is_terminal(table->grammar, table->symbols[i])) {
+                printf(" ");
+                int sym_idx = i;
+                parsing_table_print_action(&table->action_table[state][sym_idx], table->symbols[i]);
+                printf("     |");
+            }
+        }
+        
+        // Non-terminals (Goto)
+        for (int i = 0; i < table->num_symbols_mapped; i++) {
+            if (!is_terminal(table->grammar, table->symbols[i])) {
+                printf(" ");
+                int nt_idx = -1;
+                for (int n = 0; n < table->grammar->num_nonterminals; n++) {
+                    if (strcmp(table->grammar->nonterminals[n].name, table->symbols[i]) == 0) {
+                        nt_idx = n;
+                        break;
+                    }
+                }
+                if (nt_idx >= 0 && table->goto_table[state][nt_idx] >= 0) {
+                    printf("%-5d", table->goto_table[state][nt_idx]);
+                } else {
+                    printf("-    ");
+                }
+                printf(" |");
+            }
         }
         printf("\n");
     }
@@ -380,21 +423,37 @@ void slr_print_parsing_table_to_file(ParsingTable* table, const char* filename) 
         return;
     }
     
-    fprintf(fp, "===== SLR(1) PARSING TABLE =====\n");
+    bool use_lr1 = (table->reduce_reduce_conflicts > 0 || table->is_valid_lr1);
+    fprintf(fp, "===== %s PARSING TABLE =====\n", use_lr1 ? "LR(1)" : "SLR(1)");
     fprintf(fp, "States: %d\n", table->num_states);
     fprintf(fp, "Shift/Reduce Conflicts: %d\n", table->shift_reduce_conflicts);
     fprintf(fp, "Reduce/Reduce Conflicts: %d\n", table->reduce_reduce_conflicts);
-    fprintf(fp, "Valid SLR(1): %s\n\n", table->is_valid_slr ? "YES" : "NO");
+    if (use_lr1) {
+        fprintf(fp, "Valid LR(1): %s\n\n", table->is_valid_lr1 ? "YES" : "NO");
+    } else {
+        fprintf(fp, "Valid SLR(1): %s\n\n", table->is_valid_slr ? "YES" : "NO");
+    }
     
     // Print header
     fprintf(fp, "State |");
+    int num_terminals = 0;
     for (int i = 0; i < table->num_symbols_mapped; i++) {
-        fprintf(fp, " %-5s |", table->symbols[i]);
+        if (is_terminal(table->grammar, table->symbols[i])) {
+            fprintf(fp, " %-5s |", table->symbols[i]);
+            num_terminals++;
+        }
+    }
+    int num_nonterminals = 0;
+    for (int i = 0; i < table->num_symbols_mapped; i++) {
+        if (!is_terminal(table->grammar, table->symbols[i])) {
+            fprintf(fp, " %-5s |", table->symbols[i]);
+            num_nonterminals++;
+        }
     }
     fprintf(fp, "\n");
     
     fprintf(fp, "------|");
-    for (int i = 0; i < table->num_symbols_mapped; i++) {
+    for (int i = 0; i < num_terminals + num_nonterminals; i++) {
         fprintf(fp, "-------|");
     }
     fprintf(fp, "\n");
@@ -402,25 +461,48 @@ void slr_print_parsing_table_to_file(ParsingTable* table, const char* filename) 
     // Print rows
     for (int state = 0; state < table->num_states; state++) {
         fprintf(fp, "  %2d  |", state);
-        for (int sym = 0; sym < table->num_symbols_mapped; sym++) {
-            fprintf(fp, " ");
-            
-            Action* action = &table->action_table[state][sym];
-            switch (action->action_type) {
-                case ACTION_SHIFT:
-                    fprintf(fp, "s%-3d", action->target_state);
-                    break;
-                case ACTION_REDUCE:
-                    fprintf(fp, "r%-3d", action->production_index);
-                    break;
-                case ACTION_ACCEPT:
-                    fprintf(fp, "acc ");
-                    break;
-                case ACTION_ERROR:
-                    fprintf(fp, "-   ");
-                    break;
+        
+        // Terminals
+        for (int i = 0; i < table->num_symbols_mapped; i++) {
+            if (is_terminal(table->grammar, table->symbols[i])) {
+                fprintf(fp, " ");
+                Action* action = &table->action_table[state][i];
+                switch (action->action_type) {
+                    case ACTION_SHIFT:
+                        fprintf(fp, "s%-3d", action->target_state);
+                        break;
+                    case ACTION_REDUCE:
+                        fprintf(fp, "r%-3d", action->production_index);
+                        break;
+                    case ACTION_ACCEPT:
+                        fprintf(fp, "acc ");
+                        break;
+                    case ACTION_ERROR:
+                        fprintf(fp, "-   ");
+                        break;
+                }
+                fprintf(fp, " |");
             }
-            fprintf(fp, " |");
+        }
+        
+        // Non-terminals
+        for (int i = 0; i < table->num_symbols_mapped; i++) {
+            if (!is_terminal(table->grammar, table->symbols[i])) {
+                fprintf(fp, " ");
+                int nt_idx = -1;
+                for (int n = 0; n < table->grammar->num_nonterminals; n++) {
+                    if (strcmp(table->grammar->nonterminals[n].name, table->symbols[i]) == 0) {
+                        nt_idx = n;
+                        break;
+                    }
+                }
+                if (nt_idx >= 0 && table->goto_table[state][nt_idx] >= 0) {
+                    fprintf(fp, "%-4d ", table->goto_table[state][nt_idx]);
+                } else {
+                    fprintf(fp, "-    ");
+                }
+                fprintf(fp, " |");
+            }
         }
         fprintf(fp, "\n");
     }

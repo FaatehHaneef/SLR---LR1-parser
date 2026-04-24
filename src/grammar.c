@@ -302,16 +302,26 @@ void grammar_print_to_file(Grammar* g, const char* filename) {
     fprintf(fp, "Augmented Start: %s\n", g->start_prime_symbol ? g->start_prime_symbol : "Not augmented");
     fprintf(fp, "\nProductions:\n");
     
-    int prod_num = 0;
-    for (int i = 0; i < g->num_nonterminals; i++) {
-        NonTerminal* nt = &g->nonterminals[i];
-        for (int j = 0; j < nt->num_productions; j++) {
-            fprintf(fp, "[%d] %s -> ", prod_num++, nt->name);
-            for (int k = 0; k < nt->productions[j].length; k++) {
-                fprintf(fp, "%s ", nt->productions[j].symbols[k]);
+    for (int i = 0; i < g->total_productions; i++) {
+        Production* prod = g->all_productions[i];
+        
+        // Find non-terminal name for this production
+        char* nt_name = NULL;
+        for (int nt_idx = 0; nt_idx < g->num_nonterminals; nt_idx++) {
+            for (int p_idx = 0; p_idx < g->nonterminals[nt_idx].num_productions; p_idx++) {
+                if (&g->nonterminals[nt_idx].productions[p_idx] == prod) {
+                    nt_name = g->nonterminals[nt_idx].name;
+                    break;
+                }
             }
-            fprintf(fp, "\n");
+            if (nt_name) break;
         }
+        
+        fprintf(fp, "[%d] %s -> ", i, nt_name ? nt_name : "UNKNOWN");
+        for (int k = 0; k < prod->length; k++) {
+            fprintf(fp, "%s ", prod->symbols[k]);
+        }
+        fprintf(fp, "\n");
     }
     fprintf(fp, "\nTotal Productions: %d\n", g->total_productions);
     

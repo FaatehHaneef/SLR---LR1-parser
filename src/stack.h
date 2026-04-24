@@ -12,6 +12,7 @@
 typedef struct {
     char symbol[MAX_SYMBOL_LEN];  // The grammar symbol (terminal or non-terminal)
     int state;                     // The state number on top of stack
+    void* node;                    // Pointer to TreeNode (cast to void* to avoid circular dependency or use forward decl)
 } StackElement;
 
 typedef struct {
@@ -23,7 +24,7 @@ typedef struct {
 // Function declarations
 Stack* stack_create(int initial_capacity);
 void stack_destroy(Stack* s);
-void stack_push(Stack* s, const char* symbol, int state);
+void stack_push(Stack* s, const char* symbol, int state, void* node);
 bool stack_pop(Stack* s, int count);
 StackElement stack_top(Stack* s);
 int stack_top_state(Stack* s);

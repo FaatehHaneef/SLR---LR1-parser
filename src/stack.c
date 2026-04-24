@@ -22,7 +22,7 @@ void stack_destroy(Stack* s) {
     free(s);
 }
 
-void stack_push(Stack* s, const char* symbol, int state) {
+void stack_push(Stack* s, const char* symbol, int state, void* node) {
     if (!s || !symbol) return;
     
     // Resize if needed
@@ -37,6 +37,7 @@ void stack_push(Stack* s, const char* symbol, int state) {
     strncpy(s->elements[s->top].symbol, symbol, MAX_SYMBOL_LEN - 1);
     s->elements[s->top].symbol[MAX_SYMBOL_LEN - 1] = '\0';
     s->elements[s->top].state = state;
+    s->elements[s->top].node = node;
 }
 
 bool stack_pop(Stack* s, int count) {

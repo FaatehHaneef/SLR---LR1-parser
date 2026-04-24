@@ -85,7 +85,7 @@ SLRParseResult* slr_parse(SLRParser* parser, const char* input) {
     
     // Initialize stack with state 0
     Stack* stack = stack_create(100);
-    stack_push(stack, "0", 0);
+    stack_push(stack, "0", 0, NULL);
     
     int current_token = 0;
     int step = 0;
@@ -107,8 +107,9 @@ SLRParseResult* slr_parse(SLRParser* parser, const char* input) {
         }
         
         if (action->action_type == ACTION_SHIFT) {
-            // Shift action
-            stack_push(stack, current_symbol, action->target_state);
+            // Shift action: create a leaf node for terminal
+            TreeNode* leaf = tree_node_create(current_symbol, true);
+            stack_push(stack, current_symbol, action->target_state, leaf);
             
             result->trace[result->steps] = (char*)malloc(300);
             snprintf(result->trace[result->steps], 300, "Step %d: SHIFT %d (symbol='%s')\n",
@@ -139,25 +140,57 @@ SLRParseResult* slr_parse(SLRParser* parser, const char* input) {
                 if (nt_name) break;
             }
             
-            snprintf(result->trace[result->steps], 300, "Step %d: %s%s ->", step, prod_str, nt_name ? nt_name : "");
+            char symbols_str[200] = "";
+            for (int i = 0; i < prod->length; i++) {
+                strncat(symbols_str, prod->symbols[i], 199 - strlen(symbols_str));
+                strncat(symbols_str, " ", 199 - strlen(symbols_str));
+            }
+            
+            snprintf(result->trace[result->steps], 300, "Step %d: REDUCE by %s -> %s\n", 
+                     step, nt_name ? nt_name : "?", symbols_str);
             result->steps++;
             
-            // Pop symbols
+            // Pop symbols and collect their tree nodes in correct order (oldest first)
+            TreeNode** children = (TreeNode**)malloc(sizeof(TreeNode*) * pop_count);
+            for (int i = 0; i < pop_count; i++) {
+                // Symbols were pushed in order: S1, S2, ..., SN
+                // So SN is at peek(0), SN-1 at peek(1), ..., S1 at peek(N-1)
+                StackElement* el = stack_peek_at(stack, pop_count - 1 - i);
+                children[i] = (TreeNode*)el->node;
+            }
+            
+            // Pop from stack
             stack_pop(stack, pop_count);
+            
+            // Create a new branch node for the non-terminal
+            TreeNode* nt_node = tree_build_from_reduction(parser->grammar, action->production_index, children, pop_count);
+            free(children);
             
             // Get new state
             int prev_state = stack_top_state(stack);
             int next_state = parsing_table_get_goto(parser->parsing_table, prev_state, nt_name);
             
             // Push non-terminal and new state
-            stack_push(stack, nt_name, next_state);
+            stack_push(stack, nt_name, next_state, nt_node);
             
         } else if (action->action_type == ACTION_ACCEPT) {
-            result->trace[result->steps] = (char*)malloc(100);
-            snprintf(result->trace[result->steps], 100, "Step %d: ACCEPT\n", step);
-            result->steps++;
-            
-            result->accepted = true;
+            // Must have consumed all tokens to truly accept
+            if (current_token >= token_count - 1) { // token_count includes "$"
+                result->trace[result->steps] = (char*)malloc(100);
+                snprintf(result->trace[result->steps], 100, "Step %d: ACCEPT\n", step);
+                result->steps++;
+                
+                StackElement top = stack_top(stack);
+                result->parse_tree = parse_tree_create();
+                result->parse_tree->root = (TreeNode*)top.node;
+                
+                result->accepted = true;
+            } else {
+                result->trace[result->steps] = (char*)malloc(150);
+                snprintf(result->trace[result->steps], 150, "Step %d: ERROR - Trailing characters after acceptance\n", step);
+                result->steps++;
+                result->accepted = false;
+            }
             break;
         }
         

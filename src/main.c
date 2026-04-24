@@ -116,8 +116,16 @@ int main(int argc, char* argv[]) {
     printf("Saved to: %s\n", slr_table_path);
     
     // Parse test inputs if provided
-    char slr_trace_path[200];
-    snprintf(slr_trace_path, sizeof(slr_trace_path), "%s/slr_trace.txt", question_dir);
+    char slr_trace_path[250];
+    const char* input_base = "";
+    if (argc >= 3) {
+        input_base = strrchr(argv[2], '/');
+        input_base = input_base ? input_base + 1 : argv[2];
+        snprintf(slr_trace_path, sizeof(slr_trace_path), "%s/slr_trace_%s", question_dir, input_base);
+    } else {
+        snprintf(slr_trace_path, sizeof(slr_trace_path), "%s/slr_trace.txt", question_dir);
+    }
+    
     FILE* trace_file = fopen(slr_trace_path, "w");
     if (trace_file) {
         fprintf(trace_file, "===== SLR(1) PARSING TRACES =====\n\n");
@@ -149,6 +157,14 @@ int main(int argc, char* argv[]) {
                 
                 slr_print_parse_trace(result, input_line);
                 slr_print_parse_trace_to_file(result, input_line, slr_trace_path);
+                
+                // Save parse tree to its own file
+                if (result->parse_tree) {
+                    char tree_path[250];
+                    snprintf(tree_path, sizeof(tree_path), "%s/slr_parse_tree_%d.txt", question_dir, input_count);
+                    parse_tree_print_to_file(result->parse_tree, tree_path);
+                    printf("Parse tree saved to: %s\n", tree_path);
+                }
                 
                 slr_parse_result_destroy(result);
                 printf("\n");
@@ -203,10 +219,18 @@ int main(int argc, char* argv[]) {
         lr1_print_canonical_collection_to_file(lr1_parser->canonical_collection, lr1_items_path);
         printf("Saved LR(1) item sets to: %s\n", lr1_items_path);
         
+        // Print LR(1) parsing table
+        char lr1_table_path[200];
+        snprintf(lr1_table_path, sizeof(lr1_table_path), "%s/lr1_parsing_table.txt", question_dir);
+        lr1_print_parsing_table_to_file(lr1_parser->parsing_table, lr1_table_path);
+        printf("Saved LR(1) parsing table to: %s\n", lr1_table_path);
+        
         // Test LR(1) parsing if input file exists
         if (argc >= 3) {
-            char lr1_trace_path[200];
-            snprintf(lr1_trace_path, sizeof(lr1_trace_path), "%s/lr1_trace.txt", question_dir);
+            char lr1_trace_path[250];
+            const char* input_base_lr1 = strrchr(argv[2], '/');
+            input_base_lr1 = input_base_lr1 ? input_base_lr1 + 1 : argv[2];
+            snprintf(lr1_trace_path, sizeof(lr1_trace_path), "%s/lr1_trace_%s", question_dir, input_base_lr1);
             FILE* lr1_trace_file = fopen(lr1_trace_path, "w");
             const char* input_file_name = argv[2];
             FILE* input_fp2 = fopen(input_file_name, "r");
